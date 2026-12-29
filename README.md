@@ -1,6 +1,6 @@
 # Coordinate-Based Image Renderer
 
-![Mona Lisa beside its reconstruction over 1,800 training steps](assets/mona_lisa_training.gif)
+![Mona Lisa beside its reconstruction over 1,800 training steps](mona_lisa_training.gif)
 
 Left: the original painting. Right: predictions from a CPU reference run of the Fourier-feature MLP.
 
