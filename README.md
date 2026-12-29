@@ -1,4 +1,10 @@
-# Build and run
+# Coordinate-Based Image Renderer
+
+![Mona Lisa beside its reconstruction over 1,800 training steps](assets/mona_lisa_training.gif)
+
+Left: the original painting. Right: predictions from a CPU reference run of the Fourier-feature MLP.
+
+## Build and run
 
 From the repository root, enter `cuda_renderer/`. The original painting demo still runs from the root. This directory is a standalone RGB version with a second backend.
 
