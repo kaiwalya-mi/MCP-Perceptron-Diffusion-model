@@ -1,141 +1,47 @@
-# 🎨 MCP Perceptron Diffusion Model(ML Paper implementation)
+# Build and run
 
-![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.1+-red.svg)
-![License](https://img.shields.io/badge/License-MIT-yellow.svg)
-![Research](https://img.shields.io/badge/Research-Implementation-brightgreen.svg)
+From the repository root, enter `cuda_renderer/`. The original painting demo still runs from the root. This directory is a standalone RGB version with a second backend.
 
-**ML Research Paper Implementation: Watch a neural network learn to recreate famous paintings in real-time!**
+Use Linux, a CUDA-enabled PyTorch build with T4 support, a matching CUDA toolkit with nvcc, a supported C++17 host compiler, and Ninja. For the T4, use a toolkit that can compile for SM 7.5. The first fused call builds the extension and caches it. In the same Python environment as PyTorch, run:
 
-
-
-
-<p align=center>
-
-https://github.com/user-attachments/assets/93abbf52-e092-47a5-8fbd-0e3147f6ae4d
-</p>
-
-
-<img width="563" alt="Screenshot 2025-03-16 at 9 54 58 PM" src="https://github.com/user-attachments/assets/32232b49-1831-4101-be04-805fb891fb0a" />
-
-
-
-## 📑 Research Overview
-
-This project implements a Multi-layer Perceptron (MLP) based diffusion model that learns continuous representations of images. The model maps 2D coordinates to color values, effectively recreating famous paintings pixel by pixel through a diffusion-like process.
-
-Unlike traditional image processing techniques that work with discrete pixel data, our approach learns a continuous function that can generate any point in the image from its coordinates. This creates a fascinating visualization of how neural networks learn to approximate complex patterns over time.
-
-The system shows real-time training progress, allowing you to witness the neural network's journey from random noise to a recognizable masterpiece. This approach is similar to techniques used in advanced computer graphics and neural radiance fields (NeRF).
-
-## 🚀 Quick Start (Just 2 Steps!)
-
-### Using pip:
 ```bash
-# Step 1: Install requirements
-pip install -r requirements.txt
-
-# Step 2: Run the interactive menu
-python run.py
+cd cuda_renderer
+python -m pip install ninja numpy pillow
+python -c 'import torch; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name())'
+nvcc --version
+python check.py
+python benchmark.py --batch 4096 --warmup 10 --repeats 50
 ```
 
-### Using uv (recommended for reproducibility):
+The benchmark runs the checks first. It writes every timing to `results/benchmark.json` and a compact table to `results/table.md`. On a T4, replace the pending GPU benchmark section at the top of the repository README with the contents of that table. Commit the JSON alongside it. Use the actual GPU name when publishing results from another card. A speedup below 1 means the eager model was faster.
+
+## Render a painting
+
+Supply a local image. The example below assumes your original demo has downloaded `mona_lisa.jpg` to the repository root.
+
 ```bash
-# Step 1: Install uv if you don't have it
-curl -fsSL https://astral.sh/uv/install.sh | sh
-
-# Step 2: Install dependencies from lock file
-uv pip install -r requirements.lock
-
-# Step 3: Run the interactive menu
-python run.py
+python render.py ../mona_lisa.jpg --backend torch --output reference.png
+python render.py ../mona_lisa.jpg --backend fused --output fused.png
 ```
 
-That's it! The program will automatically:
-- Check your system capabilities
-- Download the painting
-- Train the neural network
-- Show real-time visualization
-- Open the final GIF when done
+Both commands fit the painting from scratch. For a direct numerical comparison with identical weights, use `check.py`. It checks RGB outputs, input gradients, and parameter gradients, including a batch ending in a partially filled CUDA block. The training backward pass rebuilds the hidden activations in PyTorch.
 
-## 💡 What's Happening?
+## Profile the weight loads
 
-This project demonstrates how neural networks can learn to represent images in a fascinating way:
+On a machine with Nsight Compute and access to GPU performance counters, run these from the same directory. Each command skips one warm-up launch of the matching kernel. Both variants use identical weights, coordinates, and batch size.
 
-1. **Coordinates → Colors**: The neural network learns to map (x,y) coordinates to colors
-2. **No Image Data**: Unlike traditional image processing, the network only sees coordinates
-3. **Continuous Function**: The network learns a continuous function that represents the painting
-4. **Live Learning**: You can watch the network improve in real-time as it trains
-
-## 🧠 How It Works (Simple Explanation)
-
-Imagine you're trying to recreate a painting, but instead of looking at the whole image, you can only look at one pixel at a time:
-
-1. You look at a position (x,y) on the canvas
-2. You try to guess what color should be at that position
-3. You check if your guess was right
-4. You adjust your guessing strategy to do better next time
-5. Repeat thousands of times until you can accurately predict any pixel's color
-
-That's exactly what our neural network (called a Multilayer Perceptron or MLP) is doing!
-
-## 🖼️ Available Paintings
-
-The project includes three famous masterpieces:
-
-- **Mona Lisa** by Leonardo da Vinci
-- **The Starry Night** by Vincent van Gogh
-- **Girl with a Pearl Earring** by Johannes Vermeer
-
-## 📊 Project Structure
-
-```
-neural-painting-recreation/
-├── mona_lisa_mlp.py    # Main code for neural network training
-├── run.py              # Interactive menu to run the project
-├── requirements.txt    # Dependencies
-├── requirements.lock   # Locked dependencies (for uv)
-├── output/             # Generated images and models
-│   ├── *_training.gif  # Training progression GIFs
-│   ├── *_final_comparison.png # Final results
-│   └── *_mlp_model.pth # Trained models
-└── README.md           # This file
+```bash
+mkdir -p results
+ncu -k 'regex:render_pixels' --launch-skip 1 --launch-count 1 --section SpeedOfLight --section MemoryWorkloadAnalysis -o results/staged python profile.py staged
+ncu -k 'regex:render_pixels' --launch-skip 1 --launch-count 1 --section SpeedOfLight --section MemoryWorkloadAnalysis -o results/direct python profile.py direct
+ncu --import results/staged.ncu-rep --page details
+ncu --import results/direct.ncu-rep --page details
 ```
 
-## 🔍 Technical Details (For Those Interested)
+Record kernel duration, DRAM bytes read, and DRAM throughput for each variant, with units. Check the Memory Workload Analysis details for cache and global-load activity as well. Weight reuse inside a block can change global loads even if cache hits keep DRAM reads similar. Report the observed direction and keep the two profiler reports with the result. Use the benchmark script for full training-step times.
 
-- **Architecture**: 4-layer MLP with 128 neurons per layer
-- **Input**: 2 neurons (x,y coordinates)
-- **Output**: 1 neuron (grayscale pixel value)
-- **Training**: Optimized for CPU, automatically adapts to your system
-- **Metrics**: Loss, SSIM (structural similarity), and PSNR (peak signal-to-noise ratio)
+## Implementation notes
 
-## 📝 Why This Matters
+The encoder uses 16 frequencies for each axis, with sine and cosine at each frequency. That gives 64 inputs. Three 128-unit ReLU layers feed a linear RGB output. In the CUDA kernel, one block keeps intermediate features in shared memory and stages 16-by-16 tiles of weights. The direct-load variant uses the same layout and reads weights directly for the comparison.
 
-This project demonstrates several important concepts in machine learning:
-
-1. **Function Approximation**: Neural networks can learn complex functions
-2. **Coordinate-Based Networks**: A new paradigm in image representation
-3. **Implicit Neural Representations**: Representing data continuously rather than discretely
-4. **Visualization**: The importance of seeing the learning process
-
-These concepts are used in cutting-edge research areas like NeRF (Neural Radiance Fields) for 3D scene reconstruction and neural implicit representations for graphics.
-
-## 🔧 Troubleshooting
-
-If you encounter any issues:
-
-- **Dependency errors**: Try using uv with the lock file for exact versions
-- **Memory issues**: The code will automatically adapt to your system
-- **Display issues**: Make sure you have a graphical environment for visualization
-- **Performance**: Training is CPU-intensive; expect 5-10 minutes per painting
-
-## 📚 Research References
-
-- [NeRF: Representing Scenes as Neural Radiance Fields for View Synthesis](https://arxiv.org/abs/2003.08934)
-- [Implicit Neural Representations with Periodic Activation Functions](https://arxiv.org/abs/2006.09661)
-- [Coordinate-Based Neural Representations for Graphics and Vision](https://www.cs.cmu.edu/~aayushb/SIREN/)
-
----
-
-Created with ❤️ using PyTorch
+The implementation follows the tiled matrix multiplication and block synchronization pattern in NVIDIA's [CUDA C++ Best Practices Guide](https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/). See the [Nsight Compute Profiling Guide](https://docs.nvidia.com/nsight-compute/ProfilingGuide/) for counters and [PyTorch C++ extensions](https://docs.pytorch.org/docs/stable/cpp_extension.html) for the build interface.
