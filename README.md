@@ -1,4 +1,4 @@
-# Coordinate-Based Image Renderer
+# Coordinate-Based Image Diffusion - Reconstructs RGB images from pixel coordinates using a single CUDA C++ forward kernel, with a PyTorch baseline for benchmarking.
 
 ![Mona Lisa beside its reconstruction over 1,800 training steps](mona_lisa_training.gif)
 
